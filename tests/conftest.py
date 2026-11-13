@@ -23,6 +23,7 @@ def initialized_settings(tmp_path_factory: pytest.TempPathFactory) -> Settings:
 
     settings = Settings(
         repo_root=repo_root,
+        local_warehouse_dir=str(wh_dir),
         duckdb_path=str(duckdb_file),
         use_rest_catalog=False,
     )

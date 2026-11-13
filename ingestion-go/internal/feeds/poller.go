@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jaisato/rodalies-pulse/ingestion-go/internal/config"
@@ -17,8 +19,11 @@ import (
 )
 
 type Poller struct {
-	cfg        config.Config
-	httpClient *http.Client
+	cfg              config.Config
+	httpClient       *http.Client
+	mu               sync.Mutex
+	cachedWeather    []map[string]any
+	weatherFetchedAt time.Time
 }
 
 func NewPoller(cfg config.Config) *Poller {
@@ -102,6 +107,8 @@ func (p *Poller) collectLive(ctx context.Context, now time.Time) (Batch, error) 
 		p.cfg.TMBAppKey != "" && !strings.HasPrefix(p.cfg.TMBAppKey, "CHANGE_ME") {
 		if tmbAlerts, tErr := p.fetchTMBAlerts(ctx, now); tErr == nil {
 			out.Alerts = append(out.Alerts, tmbAlerts...)
+		} else {
+			slog.Warn("tmb live fetch skipped", "reason", tErr.Error())
 		}
 	}
 
@@ -109,10 +116,20 @@ func (p *Poller) collectLive(ctx context.Context, now time.Time) (Batch, error) 
 	if p.cfg.AEMETAPIKey != "" && !strings.HasPrefix(p.cfg.AEMETAPIKey, "CHANGE_ME") {
 		if obs, wErr := p.fetchAEMETObservations(ctx, now); wErr == nil {
 			out.Weather = append(out.Weather, obs...)
+		} else {
+			slog.Warn("aemet live fetch skipped", "reason", wErr.Error())
 		}
 	}
 
 	return out, nil
+}
+
+type tmbAlertItem struct {
+	ID          string `json:"id"`
+	ChannelName string `json:"channelName"`
+	Text        string `json:"text"`
+	HeaderCa    string `json:"headerCa"`
+	TextCa      string `json:"textCa"`
 }
 
 func (p *Poller) fetchTMBAlerts(ctx context.Context, now time.Time) ([]map[string]any, error) {
@@ -126,29 +143,39 @@ func (p *Poller) fetchTMBAlerts(ctx context.Context, now time.Time) ([]map[strin
 		return nil, err
 	}
 	var payload struct {
-		Alerts []struct {
-			ID          string `json:"id"`
-			ChannelName string `json:"channelName"`
-			Text        string `json:"text"`
-		} `json:"alerts"`
+		Alerts []tmbAlertItem `json:"alerts"`
+		Data   struct {
+			Alerts []tmbAlertItem `json:"alerts"`
+		} `json:"data"`
 	}
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		return nil, err
 	}
+	items := payload.Alerts
+	if len(items) == 0 {
+		items = payload.Data.Alerts
+	}
 	ts := now.UTC().Format(time.RFC3339)
 	var res []map[string]any
-	for _, item := range payload.Alerts {
-		if strings.TrimSpace(item.Text) == "" {
+	for _, item := range items {
+		txt := strings.TrimSpace(item.Text)
+		if txt == "" {
+			txt = strings.TrimSpace(item.TextCa)
+		}
+		if txt == "" {
+			txt = strings.TrimSpace(item.HeaderCa)
+		}
+		if txt == "" {
 			continue
 		}
 		res = append(res, map[string]any{
-			"alert_id":            "TMB_" + item.ID,
+			"alert_id":            "TMB_" + nonEmpty(item.ID, fmt.Sprintf("%d", len(res)+1)),
 			"provider":            "TMB_ITRANSIT",
 			"route_id":            nonEmpty(item.ChannelName, "TMB"),
 			"stop_id":             nil,
 			"cause":               "OTHER_CAUSE",
 			"severity":            "INFO",
-			"description_text":    item.Text,
+			"description_text":    txt,
 			"active_period_start": ts,
 			"feed_timestamp":      ts,
 			"ingested_at":         ts,
@@ -158,6 +185,22 @@ func (p *Poller) fetchTMBAlerts(ctx context.Context, now time.Time) ([]map[strin
 }
 
 func (p *Poller) fetchAEMETObservations(ctx context.Context, now time.Time) ([]map[string]any, error) {
+	p.mu.Lock()
+	if len(p.cachedWeather) > 0 && now.Sub(p.weatherFetchedAt) < 10*time.Minute {
+		cached := make([]map[string]any, 0, len(p.cachedWeather))
+		for _, rec := range p.cachedWeather {
+			clone := make(map[string]any, len(rec))
+			for k, v := range rec {
+				clone[k] = v
+			}
+			clone["ingested_at"] = now.UTC().Format(time.RFC3339)
+			cached = append(cached, clone)
+		}
+		p.mu.Unlock()
+		return cached, nil
+	}
+	p.mu.Unlock()
+
 	stations := map[string]string{
 		"0076":  "Barcelona-Aeroport El Prat",
 		"0200E": "Barcelona-Observatori Fabra",
@@ -165,22 +208,29 @@ func (p *Poller) fetchAEMETObservations(ctx context.Context, now time.Time) ([]m
 		"0367":  "Vic / Vallès Interior",
 	}
 	var out []map[string]any
+	var lastErr error
 	headers := map[string]string{"api_key": p.cfg.AEMETAPIKey}
 
 	for stID, stName := range stations {
 		metaURL := fmt.Sprintf("%s/observacion/convencional/datos/estacion/%s", strings.TrimRight(p.cfg.AEMETBaseURL, "/"), stID)
 		metaRaw, err := p.httpGetBytes(ctx, metaURL, headers)
 		if err != nil {
+			lastErr = err
 			continue
 		}
 		var step1 struct {
-			Datos string `json:"datos"`
+			Estado int    `json:"estado"`
+			Datos  string `json:"datos"`
 		}
 		if err := json.Unmarshal(metaRaw, &step1); err != nil || step1.Datos == "" {
+			if step1.Estado != 0 && step1.Estado != 200 {
+				lastErr = fmt.Errorf("AEMET metadata status=%d for station %s", step1.Estado, stID)
+			}
 			continue
 		}
 		obsRaw, err := p.httpGetBytes(ctx, step1.Datos, nil)
 		if err != nil {
+			lastErr = err
 			continue
 		}
 		// AEMET step-2 JSON payloads are frequently ISO-8859-15 encoded; sanitize before JSON decode.
@@ -211,7 +261,23 @@ func (p *Poller) fetchAEMETObservations(ctx context.Context, now time.Time) ([]m
 			"ingested_at":    now.UTC().Format(time.RFC3339),
 		})
 	}
+	if len(out) == 0 && lastErr != nil {
+		return nil, lastErr
+	}
+	if len(out) > 0 {
+		p.mu.Lock()
+		p.cachedWeather = out
+		p.weatherFetchedAt = now
+		p.mu.Unlock()
+	}
 	return out, nil
+}
+
+func redactURL(raw string) string {
+	if idx := strings.IndexByte(raw, '?'); idx >= 0 {
+		return raw[:idx]
+	}
+	return raw
 }
 
 func (p *Poller) httpGetBytes(ctx context.Context, url string, headers map[string]string) ([]byte, error) {
@@ -225,11 +291,11 @@ func (p *Poller) httpGetBytes(ctx context.Context, url string, headers map[strin
 	}
 	resp, err := p.httpClient.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("request failed for %s", redactURL(url))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("HTTP %d from %s", resp.StatusCode, url)
+		return nil, fmt.Errorf("HTTP %d from %s", resp.StatusCode, redactURL(url))
 	}
 	return io.ReadAll(io.LimitReader(resp.Body, 16*1024*1024))
 }

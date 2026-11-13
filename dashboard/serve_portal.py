@@ -60,9 +60,9 @@ def render_portal_html() -> str:
             f"<td><span class='status-pill' style='background:{bg}'>{html.escape(st)}</span></td>"
             f"<td><strong>{float(r['punctuality_pct']):.1f}%</strong></td>"
             f"<td>{float(r['avg_delay_minutes']):.2f} min</td>"
-            f"<td>{float(r['p95_delay_seconds']):.0f} s</td>"
-            f"<td>{float(r['weather_explained_share_pct']):.1f}%</td>"
-            f"<td class='muted'>{html.escape(str(r['active_alert_text']))}</td>"
+            f"<td>{float(r['p95_delay_seconds'] or 0.0):.0f} s</td>"
+            f"<td>{float(r['weather_explained_share_pct'] or 0.0):.1f}%</td>"
+            f"<td class='muted'>{html.escape(str(r['active_alert_text'] or 'Sense avisos actius'))}</td>"
             f"</tr>"
         )
 

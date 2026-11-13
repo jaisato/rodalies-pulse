@@ -131,11 +131,11 @@ def run_lakehouse_pipeline(
         )
 
     silver_incidents: list[dict[str, Any]] = []
-    seen_alerts: set[tuple[str, str]] = set()
+    seen_alerts: set[tuple[str, str, str]] = set()
     for al in raw_alerts:
         if al_contract.validate_record(al):
             continue
-        apk = (str(al["alert_id"]), str(al["feed_timestamp"]))
+        apk = (str(al["alert_id"]), str(al["route_id"]), str(al["feed_timestamp"]))
         if apk in seen_alerts:
             continue
         seen_alerts.add(apk)
@@ -192,12 +192,14 @@ def run_lakehouse_pipeline(
                 catalog.drop_table(ident)
     tables = ensure_lakehouse_tables(catalog)
 
-    tables["bronze.raw_trip_updates"].overwrite(
-        pa.Table.from_pylist(valid_tu, schema=ARROW_SCHEMAS["bronze.raw_trip_updates"])
-    )
-    tables["bronze.dlq_events"].overwrite(
-        pa.Table.from_pylist(dlq_events, schema=ARROW_SCHEMAS["bronze.dlq_events"])
-    )
+    if valid_tu:
+        tables["bronze.raw_trip_updates"].append(
+            pa.Table.from_pylist(valid_tu, schema=ARROW_SCHEMAS["bronze.raw_trip_updates"])
+        )
+    if dlq_events:
+        tables["bronze.dlq_events"].append(
+            pa.Table.from_pylist(dlq_events, schema=ARROW_SCHEMAS["bronze.dlq_events"])
+        )
 
     # Commit silver.stop_arrivals in 3 streaming micro-batches to create real multi-snapshot history,
     # then run small-file compaction so both Time-Travel and Compaction are exercised!
@@ -219,12 +221,14 @@ def run_lakehouse_pipeline(
         sort_columns=[("route_id", "ascending"), ("feed_timestamp", "ascending")],
     )
 
-    tables["silver.line_incidents"].overwrite(
-        pa.Table.from_pylist(silver_incidents, schema=ARROW_SCHEMAS["silver.line_incidents"])
-    )
-    tables["silver.weather_hourly"].overwrite(
-        pa.Table.from_pylist(silver_weather, schema=ARROW_SCHEMAS["silver.weather_hourly"])
-    )
+    if silver_incidents:
+        tables["silver.line_incidents"].append(
+            pa.Table.from_pylist(silver_incidents, schema=ARROW_SCHEMAS["silver.line_incidents"])
+        )
+    if silver_weather:
+        tables["silver.weather_hourly"].append(
+            pa.Table.from_pylist(silver_weather, schema=ARROW_SCHEMAS["silver.weather_hourly"])
+        )
 
     snapshots = list_snapshots(catalog, "silver.stop_arrivals")
 
@@ -276,16 +280,15 @@ def sync_silver_to_duckdb(
 
 
 def consume_kafka_and_sync(
-    settings: Settings, max_messages: int = 1200, timeout_sec: float = 12.0
+    settings: Settings, max_messages: int = 2400, timeout_sec: float = 10.0
 ) -> dict[str, Any]:
-    """Consume live Kafka KRaft topics produced by Go service and commit into Iceberg + DuckDB."""
-    from confluent_kafka import Consumer
+    """Consume latest Kafka KRaft topics produced by Go service and commit into Iceberg + DuckDB."""
+    from confluent_kafka import Consumer, TopicPartition
 
     consumer = Consumer(
         {
             "bootstrap.servers": settings.kafka_bootstrap_servers,
             "group.id": f"rodalies-iceberg-sync-{int(datetime.now(UTC).timestamp())}",
-            "auto.offset.reset": "earliest",
             "enable.auto.commit": False,
         }
     )
@@ -295,45 +298,74 @@ def consume_kafka_and_sync(
         settings.kafka_topic_weather,
         settings.kafka_topic_dlq,
     ]
-    consumer.subscribe(topics)
 
     tu_rows: list[dict[str, Any]] = []
     al_rows: list[dict[str, Any]] = []
     wx_rows: list[dict[str, Any]] = []
     dlq_seen = 0
 
-    deadline = datetime.now(UTC).timestamp() + timeout_sec
     try:
-        while len(tu_rows) < max_messages and datetime.now(UTC).timestamp() < deadline:
-            msg = consumer.poll(0.5)
-            if msg is None or msg.error():
+        cluster_md = consumer.list_topics(timeout=5.0)
+        partitions_to_read: list[TopicPartition] = []
+        expected_total = 0
+        for topic in topics:
+            t_meta = cluster_md.topics.get(topic)
+            if t_meta is None or t_meta.error is not None:
                 continue
-            raw_val = msg.value()
-            if raw_val is None:
-                continue
-            payload = json.loads(raw_val.decode("utf-8"))
-            t = msg.topic()
-            if t == settings.kafka_topic_trip_updates:
-                tu_rows.append(payload)
-            elif t == settings.kafka_topic_alerts:
-                al_rows.append(payload)
-            elif t == settings.kafka_topic_weather:
-                wx_rows.append(payload)
-            elif t == settings.kafka_topic_dlq:
-                dlq_seen += 1
-                # Include raw payload so Bronze DLQ table captures quarantined events from Kafka too
-                if isinstance(payload.get("raw_payload"), dict):
-                    tu_rows.append(payload["raw_payload"])
+            for pid in t_meta.partitions:
+                low, high = consumer.get_watermark_offsets(TopicPartition(topic, pid), timeout=5.0)
+                if high > low:
+                    start = max(low, high - max_messages)
+                    partitions_to_read.append(TopicPartition(topic, pid, start))
+                    expected_total += high - start
+
+        if partitions_to_read:
+            consumer.assign(partitions_to_read)
+            deadline = datetime.now(UTC).timestamp() + timeout_sec
+            read_count = 0
+            idle_polls = 0
+            while read_count < expected_total and datetime.now(UTC).timestamp() < deadline:
+                msg = consumer.poll(0.25)
+                if msg is None:
+                    idle_polls += 1
+                    if idle_polls >= 4:
+                        break
+                    continue
+                if msg.error():
+                    continue
+                idle_polls = 0
+                read_count += 1
+                raw_val = msg.value()
+                if raw_val is None:
+                    continue
+                payload = json.loads(raw_val.decode("utf-8"))
+                t = msg.topic()
+                if t == settings.kafka_topic_trip_updates:
+                    tu_rows.append(payload)
+                elif t == settings.kafka_topic_alerts:
+                    al_rows.append(payload)
+                elif t == settings.kafka_topic_weather:
+                    wx_rows.append(payload)
+                elif t == settings.kafka_topic_dlq:
+                    dlq_seen += 1
+                    if isinstance(payload.get("raw_payload"), dict):
+                        tu_rows.append(payload["raw_payload"])
     finally:
         consumer.close()
+
+    is_live = settings.ingestion_mode.lower() == "live"
+    if is_live:
+        live_tu = [r for r in tu_rows if r.get("source_mode") == "live"]
+        if live_tu:
+            tu_rows = live_tu
 
     if not tu_rows:
         return run_lakehouse_pipeline(settings)
     result = run_lakehouse_pipeline(
         settings,
         raw_trip_updates=tu_rows,
-        raw_alerts=al_rows or None,
-        raw_weather=wx_rows or None,
+        raw_alerts=al_rows if is_live else (al_rows or None),
+        raw_weather=wx_rows if is_live else (wx_rows or None),
     )
     result["kafka_dlq_messages_observed"] = dlq_seen
     return result

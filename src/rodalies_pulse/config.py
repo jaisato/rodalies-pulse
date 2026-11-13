@@ -48,11 +48,17 @@ class Settings(BaseSettings):
     aws_secret_access_key: str = "rodalies-local-secret"
 
     duckdb_path: str = ""
+    local_warehouse_dir: str = ""
     otel_service_name: str = "rodalies-pulse"
+    otel_exporter_otlp_endpoint: str = ""
 
     @property
     def warehouse_dir(self) -> Path:
-        d = self.repo_root / "warehouse"
+        d = (
+            Path(self.local_warehouse_dir)
+            if self.local_warehouse_dir
+            else (self.repo_root / "warehouse")
+        )
         d.mkdir(parents=True, exist_ok=True)
         return d
 

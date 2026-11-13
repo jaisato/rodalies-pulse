@@ -1,7 +1,7 @@
 # Rodalies Pulse — Reproducible Evaluation & SLA Report (`make eval`)
 
 - **Overall Gate Status:** `PASS`
-- **Generated (UTC):** `2026-11-13T16:24:47Z`
+- **Generated (UTC):** `2026-11-13T19:05:24Z`
 
 ## 1. Technical & FinOps SLA Verification
 
@@ -17,28 +17,28 @@
 
 ## 2. Business KPIs — Catalan Rodalies Punctuality & Weather Attribution
 
-- **Total Network Delay Attributed to Adverse Weather:** `1041.1 min` out of `3033.1 min` (`34.33%` network-wide; highest on coastal Maresme `R1` & single-track `R3` during storm window).
+- **Total Network Delay Attributed to Adverse Weather:** `1051.1 min` out of `3005.8 min` (`34.97%` network-wide; highest on coastal Maresme `R1` & single-track `R3` during storm window).
 - **Mean Incident Detection Latency:** `292.4 s` (`80.0%` within 5-minute SLA).
 
 ### Live Line Health & Weather Impact (`gold.mart_realtime_line_status`)
 
 | Line | Status | Punctuality (<=3m) | Avg Delay | p95 Delay | Weather-Explained Delay Share |
 | :--- | :--- | ---: | ---: | ---: | ---: |
-| `R1` | **DISRUPTED** | 54.55% | 3.77 min | 714.8 s | 47.62% |
-| `R11` | **DEGRADED** | 75.76% | 2.69 min | 540.8 s | 42.43% |
-| `R2` | **DEGRADED** | 75.76% | 1.91 min | 260.0 s | 24.26% |
-| `R2N` | **DEGRADED** | 81.82% | 2.00 min | 335.2 s | 37.93% |
-| `R2S` | **DEGRADED** | 81.82% | 1.90 min | 260.0 s | 0.00% |
-| `R3` | **DEGRADED** | 60.61% | 4.07 min | 480.0 s | 20.79% |
-| `R4` | **DISRUPTED** | 51.52% | 3.54 min | 386.8 s | 17.56% |
-| `R7` | **DEGRADED** | 81.25% | 1.84 min | 299.6 s | 40.32% |
-| `R8` | **DEGRADED** | 69.70% | 2.98 min | 440.8 s | 54.72% |
+| `R1` | **DEGRADED** | 63.64% | 4.17 min | 1107.8 s | 46.50% |
+| `R11` | **DEGRADED** | 69.70% | 2.95 min | 540.8 s | 42.69% |
+| `R2` | **DEGRADED** | 66.67% | 2.51 min | 405.6 s | 26.63% |
+| `R2N` | **DEGRADED** | 81.82% | 2.13 min | 512.4 s | 37.55% |
+| `R2S` | **DEGRADED** | 78.79% | 1.97 min | 260.0 s | 0.00% |
+| `R3` | **DISRUPTED** | 54.55% | 4.42 min | 577.2 s | 21.02% |
+| `R4` | **DISRUPTED** | 51.52% | 3.20 min | 386.8 s | 21.19% |
+| `R7` | **DEGRADED** | 81.25% | 2.08 min | 376.5 s | 43.30% |
+| `R8` | **DEGRADED** | 66.67% | 3.26 min | 462.0 s | 55.88% |
 
 ### Punctuality by Commuter Time Band
 
 | Time Band | Stop Arrivals | Punctuality (<=3m) | Avg Delay |
 | :--- | ---: | ---: | ---: |
-| `MIDDAY` | 556 | 57.19% | 4.03 min |
-| `MORNING_PEAK` | 238 | 78.99% | 2.00 min |
-| `EVENING_PEAK` | 90 | 81.11% | 1.91 min |
-| `OFF_PEAK` | 76 | 81.58% | 1.91 min |
+| `EVENING_PEAK` | 238 | 64.29% | 3.32 min |
+| `MIDDAY` | 556 | 64.75% | 3.41 min |
+| `OFF_PEAK` | 65 | 80.00% | 1.91 min |
+| `MORNING_PEAK` | 101 | 80.20% | 1.93 min |

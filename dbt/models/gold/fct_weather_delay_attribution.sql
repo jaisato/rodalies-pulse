@@ -9,13 +9,13 @@ with line_weather_stats as (
         line_id,
         count(*) as total_observations,
         sum(case when is_adverse_weather then 1 else 0 end) as adverse_weather_obs,
-        round(sum(delay_minutes), 2) as total_delay_minutes,
+        round(sum(greatest(0.0, delay_minutes)), 2) as total_delay_minutes,
         round(
-            avg(case when not is_adverse_weather then delay_minutes end),
+            avg(case when not is_adverse_weather then greatest(0.0, delay_minutes) end),
             3
         ) as calm_avg_delay_minutes,
         round(
-            avg(case when is_adverse_weather then delay_minutes end),
+            avg(case when is_adverse_weather then greatest(0.0, delay_minutes) end),
             3
         ) as adverse_avg_delay_minutes,
         round(max(precip_mm), 1) as peak_precip_mm,

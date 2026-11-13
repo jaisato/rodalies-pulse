@@ -44,8 +44,8 @@ test-py:
 	$(UV) run pytest
 
 dbt-build:
-	$(PYTHON) -m rodalies_pulse.lakehouse.processor --bootstrap-warehouse
-	cd dbt && $(DBT) build --profiles-dir .
+	DUCKDB_PATH="$(CURDIR)/warehouse/rodalies_gold.duckdb" $(PYTHON) -m rodalies_pulse.lakehouse.processor --bootstrap-warehouse
+	cd dbt && DUCKDB_PATH="$(CURDIR)/warehouse/rodalies_gold.duckdb" $(DBT) build --profiles-dir .
 
 test: test-go test-py dbt-build
 

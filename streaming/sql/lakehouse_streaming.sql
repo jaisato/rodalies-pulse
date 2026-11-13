@@ -33,7 +33,22 @@ CREATE TEMPORARY TABLE kafka_trip_updates (
     'json.ignore-parse-errors' = 'true'
 );
 
--- 2. Open Apache Iceberg REST Catalog backed by S3 / Cloudflare R2
+-- 2. Static GTFS Dimension Source (enriched Catalan stations & AEMET zones)
+CREATE TEMPORARY TABLE gtfs_stops (
+    stop_id STRING,
+    stop_name STRING,
+    stop_lat DOUBLE,
+    stop_lon DOUBLE,
+    weather_station_id STRING,
+    comarca STRING
+) WITH (
+    'connector' = 'filesystem',
+    'path' = 'file:///opt/flink/gtfs_static/stops.csv',
+    'format' = 'csv',
+    'csv.ignore-parse-errors' = 'true'
+);
+
+-- 3. Open Apache Iceberg REST Catalog backed by S3 / Cloudflare R2
 CREATE CATALOG rodalies_iceberg WITH (
     'type' = 'iceberg',
     'catalog-type' = 'rest',
@@ -47,38 +62,44 @@ CREATE CATALOG rodalies_iceberg WITH (
 
 CREATE DATABASE IF NOT EXISTS rodalies_iceberg.flink_stream;
 
--- 3. Iceberg v2 Streaming Sink Table (partitioned by route_id)
+-- 4. Iceberg v2 Upsert Streaming Sink Table (partitioned by route_id)
 CREATE TABLE IF NOT EXISTS rodalies_iceberg.flink_stream.rt_stop_arrivals (
     event_id STRING,
     trip_id STRING,
     route_id STRING,
     stop_id STRING,
+    stop_name STRING,
+    weather_station_id STRING,
     arrival_delay_seconds INT,
     departure_delay_seconds INT,
     schedule_relationship STRING,
     is_delayed BOOLEAN,
     is_severe_incident BOOLEAN,
     feed_timestamp STRING,
-    ingested_at STRING
+    ingested_at STRING,
+    PRIMARY KEY (route_id, trip_id, stop_id, feed_timestamp) NOT ENFORCED
 ) PARTITIONED BY (route_id) WITH (
     'format-version' = '2',
+    'write.upsert.enabled' = 'true',
     'write.parquet.compression-codec' = 'zstd'
 );
 
--- 4. Continuous Streaming Deduplication & Enrichment Pipeline
+-- 5. Continuous Streaming Deduplication + Static GTFS Enrichment Pipeline
 INSERT INTO rodalies_iceberg.flink_stream.rt_stop_arrivals
 SELECT
-    event_id,
-    TRIM(trip_id) AS trip_id,
-    route_id,
-    stop_id,
-    arrival_delay_seconds,
-    departure_delay_seconds,
-    schedule_relationship,
-    arrival_delay_seconds > 180 AS is_delayed,
-    arrival_delay_seconds >= 900 OR schedule_relationship = 'CANCELED' AS is_severe_incident,
-    feed_timestamp,
-    ingested_at
+    d.event_id,
+    TRIM(d.trip_id) AS trip_id,
+    d.route_id,
+    d.stop_id,
+    COALESCE(s.stop_name, CONCAT('Estacio ADIF ', d.stop_id)) AS stop_name,
+    COALESCE(s.weather_station_id, '0200E') AS weather_station_id,
+    d.arrival_delay_seconds,
+    d.departure_delay_seconds,
+    d.schedule_relationship,
+    d.arrival_delay_seconds > 180 AS is_delayed,
+    d.arrival_delay_seconds >= 900 OR d.schedule_relationship = 'CANCELED' AS is_severe_incident,
+    d.feed_timestamp,
+    d.ingested_at
 FROM (
     SELECT
         *,
@@ -87,5 +108,7 @@ FROM (
             ORDER BY event_ts ASC
         ) AS rn
     FROM kafka_trip_updates
-)
-WHERE rn = 1;
+) AS d
+LEFT JOIN gtfs_stops AS s
+    ON d.stop_id = s.stop_id
+WHERE d.rn = 1;

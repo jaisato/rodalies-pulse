@@ -49,7 +49,7 @@ select
         else 'OPERATIONAL'
     end as operational_status,
     al.active_alert_text,
-    w.weather_explained_share_pct,
+    coalesce(w.weather_explained_share_pct, 0.0) as weather_explained_share_pct,
     k.last_update_ts
 from {{ ref('dim_rodalies_lines') }} as l
 left join line_live_kpis as k

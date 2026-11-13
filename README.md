@@ -80,7 +80,7 @@ Detailed deep dive in [`docs/blog/lo-que-aprendi-procesando-gtfs-rt-rodalies.md`
 
 1. **Trailing whitespace in live `trip_id` (`"5115J28546R2 "`)**: Live `trip_updates.pb` pads `trip_id` with trailing `0x20`, silently breaking joins against static `trips.txt` unless canonicalized at ingestion.
 2. **Raw `ISO-8859-1` / `CP1252` bytes inside Protobuf string fields**: Live `alerts.pb` embeds non-UTF-8 Spanish/Catalan accented bytes (`0xFA`, `0xF3`, `0xE1`, `0xE7`), crashing strict UTF-8 Protobuf decoders unless transcoded at the wire boundary (`ingestion-go/internal/gtfsrt/wire.go`).
-3. **Nationwide feed isolation (`Núcleo 51`)**: Filtering Catalan Rodalies (`51...` trips & `51T...R1..R17` routes) cleanly out of nationwide Cercanías traffic whilestrictly avoiding undocumented/deprecated `flota.json` endpoints.
+3. **Nationwide feed isolation (`Núcleo 51`)**: Filtering Catalan Rodalies (`51...` trips & `51T...R1..R17` routes) cleanly out of nationwide Cercanías traffic while strictly avoiding undocumented/deprecated `flota.json` endpoints.
 
 ---
 

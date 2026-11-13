@@ -8,9 +8,11 @@ import duckdb
 import pyarrow.compute as pc
 from fastapi import FastAPI, HTTPException, Query, Response
 from opentelemetry import trace
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, generate_latest
 
 from rodalies_pulse.config import Settings, get_settings
@@ -29,8 +31,11 @@ LINE_PUNCTUALITY_GAUGE = Gauge(
 )
 
 
-def _configure_otel(service_name: str) -> trace.Tracer:
+def _configure_otel(service_name: str, otlp_endpoint: str = "") -> trace.Tracer:
     provider = TracerProvider(resource=Resource.create({"service.name": service_name}))
+    if otlp_endpoint.strip():
+        exporter = OTLPSpanExporter(endpoint=otlp_endpoint.strip())
+        provider.add_span_processor(BatchSpanProcessor(exporter))
     trace.set_tracer_provider(provider)
     return trace.get_tracer(service_name)
 
@@ -50,7 +55,7 @@ def _query_gold(
 
 def create_app(custom_settings: Settings | None = None) -> FastAPI:
     settings = custom_settings or get_settings()
-    tracer = _configure_otel(settings.otel_service_name)
+    tracer = _configure_otel(settings.otel_service_name, settings.otel_exporter_otlp_endpoint)
 
     app = FastAPI(
         title="Rodalies Pulse API",

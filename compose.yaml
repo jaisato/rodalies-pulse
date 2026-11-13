@@ -16,6 +16,7 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_LOG_RETENTION_HOURS: "240"
       KAFKA_HEAP_OPTS: "-Xms384m -Xmx512m"
     ports:
       - "127.0.0.1:19092:19092"
@@ -47,7 +48,10 @@ services:
     image: adobe/s3mock:3.12.0
     environment:
       initialBuckets: rodalies-lakehouse
-      retainFilesOnExit: "false"
+      retainFilesOnExit: "true"
+      root: /s3mock
+    volumes:
+      - s3_local_data:/s3mock
     ports:
       - "127.0.0.1:19090:9090"
 
@@ -61,6 +65,8 @@ services:
       CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
       CATALOG_S3_ENDPOINT: http://s3:9090
       CATALOG_S3_PATH__STYLE__ACCESS: "true"
+    volumes:
+      - iceberg_catalog_meta:/tmp
     ports:
       - "127.0.0.1:18181:8181"
     healthcheck:
@@ -166,6 +172,7 @@ services:
       producer-go:
         condition: service_started
     environment:
+      INGESTION_MODE: ${INGESTION_MODE:-replay}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       USE_REST_CATALOG: "true"
       ICEBERG_REST_URI: http://iceberg-rest:8181
@@ -219,6 +226,8 @@ services:
     depends_on:
       - lakehouse-sync
     environment:
+      INGESTION_MODE: ${INGESTION_MODE:-replay}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       USE_REST_CATALOG: "true"
       ICEBERG_REST_URI: http://iceberg-rest:8181
       ICEBERG_WAREHOUSE: s3://rodalies-lakehouse/warehouse
@@ -249,3 +258,5 @@ services:
 
 volumes:
   warehouse_data:
+  iceberg_catalog_meta:
+  s3_local_data:

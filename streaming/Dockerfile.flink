@@ -16,8 +16,9 @@ RUN curl -fsSL https://repo1.maven.org/maven2/org/apache/flink/flink-sql-connect
       -o /opt/flink/lib/hadoop-client-runtime-3.3.6.jar && \
     chown -R flink:flink /opt/flink/lib
 
+COPY data/gtfs_rodalies /opt/flink/gtfs_static
 COPY streaming/sql /opt/flink/sql
 COPY streaming/submit_sql.sh /opt/flink/submit_sql.sh
-RUN chmod +x /opt/flink/submit_sql.sh && chown -R flink:flink /opt/flink/sql /opt/flink/submit_sql.sh
+RUN chmod +x /opt/flink/submit_sql.sh && chown -R flink:flink /opt/flink/gtfs_static /opt/flink/sql /opt/flink/submit_sql.sh
 
 USER flink
