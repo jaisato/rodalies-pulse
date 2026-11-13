@@ -1,0 +1,16 @@
+{
+  "name": "rodalies-pulse-evidence",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Evidence.dev analytics-as-code portal querying Rodalies Pulse DuckDB Gold marts",
+  "scripts": {
+    "sources": "evidence sources",
+    "dev": "evidence dev --host 127.0.0.1 --port 13080",
+    "build": "evidence build"
+  },
+  "dependencies": {
+    "@evidence-dev/core-components": "^4.4.0",
+    "@evidence-dev/duckdb": "^1.2.0",
+    "@evidence-dev/evidence": "^39.1.0"
+  }
+}

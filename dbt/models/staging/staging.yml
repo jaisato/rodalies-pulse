@@ -1,0 +1,42 @@
+version: 2
+
+models:
+  - name: stg_gtfs_routes
+    description: Standardized Rodalies route dimension staging view.
+    columns:
+      - name: line_id
+        description: Canonical Catalan line identifier (R1, R2, R2N, R2S, R3, R4, R7, R8, R11).
+        data_tests:
+          - unique
+          - not_null
+  - name: stg_gtfs_stops
+    description: Standardized ADIF Catalan rail station staging view.
+    columns:
+      - name: stop_id
+        description: 5-digit ADIF station code.
+        data_tests:
+          - unique
+          - not_null
+  - name: stg_silver_stop_arrivals
+    description: Deduplicated Silver GTFS-RT arrival updates with parsed timestamps.
+    columns:
+      - name: event_id
+        description: Deterministic event primary key.
+        data_tests:
+          - unique
+          - not_null
+  - name: stg_silver_line_incidents
+    description: Standardized Renfe Rodalies and TMB transit disruption notices.
+    columns:
+      - name: alert_id
+        description: Upstream alert identifier.
+        data_tests:
+          - not_null
+  - name: stg_silver_weather_hourly
+    description: Hourly AEMET meteorological corridor readings.
+    columns:
+      - name: observation_id
+        description: Unique station-hour observation ID.
+        data_tests:
+          - unique
+          - not_null

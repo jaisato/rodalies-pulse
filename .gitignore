@@ -1,0 +1,45 @@
+# Python & uv
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Local runtime state & warehouses
+.dagster_home/
+artifacts/
+warehouse/
+*.duckdb
+*.duckdb.wal
+*.db
+*.sqlite
+
+# dbt generated artifacts
+dbt/.user.yml
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+
+# Go build outputs
+ingestion-go/bin/
+ingestion-go/coverage.out
+
+# Node / Evidence.dev
+dashboard/node_modules/
+dashboard/.evidence/
+dashboard/build/
+
+# Terraform local state & provider binaries
+infra/terraform/.terraform/
+infra/terraform/*.tfstate*
+infra/terraform/*.tfvars
+!infra/terraform/terraform.tfvars.example
+
+# Environment secrets
+.env
+.env.local

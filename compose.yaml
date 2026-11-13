@@ -1,0 +1,251 @@
+name: rodalies-pulse
+
+services:
+  kafka:
+    image: apache/kafka:4.4.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:19092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://127.0.0.1:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_HEAP_OPTS: "-Xms384m -Xmx512m"
+    ports:
+      - "127.0.0.1:19092:19092"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  schema-registry:
+    image: confluentinc/cp-schema-registry:7.8.12
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: schema-registry
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: PLAINTEXT://kafka:9092
+      SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+      SCHEMA_REGISTRY_HEAP_OPTS: "-Xms256m -Xmx384m"
+    ports:
+      - "127.0.0.1:18082:8081"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8081/subjects >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  s3:
+    image: adobe/s3mock:3.12.0
+    environment:
+      initialBuckets: rodalies-lakehouse
+      retainFilesOnExit: "false"
+    ports:
+      - "127.0.0.1:19090:9090"
+
+  iceberg-rest:
+    image: apache/iceberg-rest-fixture:1.10.1
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-rodalies-local-key}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-rodalies-local-secret}
+      AWS_REGION: eu-central-1
+      CATALOG_WAREHOUSE: s3://rodalies-lakehouse/warehouse
+      CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
+      CATALOG_S3_ENDPOINT: http://s3:9090
+      CATALOG_S3_PATH__STYLE__ACCESS: "true"
+    ports:
+      - "127.0.0.1:18181:8181"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8181/v1/config >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  flink-jobmanager:
+    build:
+      context: .
+      dockerfile: streaming/Dockerfile.flink
+    command: jobmanager
+    depends_on:
+      kafka:
+        condition: service_healthy
+      iceberg-rest:
+        condition: service_healthy
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-rodalies-local-key}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-rodalies-local-secret}
+      AWS_REGION: eu-central-1
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: flink-jobmanager
+        jobmanager.memory.process.size: 768m
+        parallelism.default: 1
+        rest.address: 0.0.0.0
+        rest.bind-address: 0.0.0.0
+    ports:
+      - "127.0.0.1:18083:8081"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8081/overview >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  flink-taskmanager:
+    build:
+      context: .
+      dockerfile: streaming/Dockerfile.flink
+    command: taskmanager
+    depends_on:
+      flink-jobmanager:
+        condition: service_healthy
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-rodalies-local-key}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-rodalies-local-secret}
+      AWS_REGION: eu-central-1
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: flink-jobmanager
+        taskmanager.memory.process.size: 1280m
+        taskmanager.numberOfTaskSlots: 2
+        parallelism.default: 1
+
+  producer-go:
+    build:
+      context: .
+      dockerfile: ingestion-go/Dockerfile
+    depends_on:
+      kafka:
+        condition: service_healthy
+      schema-registry:
+        condition: service_healthy
+    environment:
+      INGESTION_MODE: ${INGESTION_MODE:-replay}
+      POLL_INTERVAL_SECONDS: ${POLL_INTERVAL_SECONDS:-30}
+      NUCLEO_FILTER: "51"
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
+      AEMET_API_KEY: ${AEMET_API_KEY:-}
+      TMB_APP_ID: ${TMB_APP_ID:-}
+      TMB_APP_KEY: ${TMB_APP_KEY:-}
+
+  flink-sql-submit:
+    build:
+      context: .
+      dockerfile: streaming/Dockerfile.flink
+    depends_on:
+      flink-jobmanager:
+        condition: service_healthy
+      flink-taskmanager:
+        condition: service_started
+      producer-go:
+        condition: service_started
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-rodalies-local-key}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-rodalies-local-secret}
+      AWS_REGION: eu-central-1
+      FLINK_JM_HOST: flink-jobmanager
+      FLINK_JM_PORT: "8081"
+    entrypoint: ["/opt/flink/submit_sql.sh"]
+    restart: "no"
+
+  lakehouse-sync:
+    build:
+      context: .
+      dockerfile: Dockerfile.app
+    depends_on:
+      kafka:
+        condition: service_healthy
+      iceberg-rest:
+        condition: service_healthy
+      producer-go:
+        condition: service_started
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      USE_REST_CATALOG: "true"
+      ICEBERG_REST_URI: http://iceberg-rest:8181
+      ICEBERG_WAREHOUSE: s3://rodalies-lakehouse/warehouse
+      S3_ENDPOINT: http://s3:9090
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-rodalies-local-key}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-rodalies-local-secret}
+      DUCKDB_PATH: /warehouse/rodalies_gold.staging.duckdb
+    volumes:
+      - warehouse_data:/warehouse
+    command: >
+      sh -c "sleep 4 &&
+             rm -f /warehouse/rodalies_gold.staging.duckdb /warehouse/rodalies_gold.staging.duckdb.wal &&
+             python -m rodalies_pulse.lakehouse.processor --consume-kafka &&
+             (cd /app/dbt && dbt build --profiles-dir .) &&
+             cp -f /warehouse/rodalies_gold.staging.duckdb /warehouse/rodalies_gold.duckdb.tmp &&
+             mv -f /warehouse/rodalies_gold.duckdb.tmp /warehouse/rodalies_gold.duckdb &&
+             while true; do
+               sleep 60;
+               rm -f /warehouse/rodalies_gold.staging.duckdb /warehouse/rodalies_gold.staging.duckdb.wal &&
+               python -m rodalies_pulse.lakehouse.processor --consume-kafka &&
+               (cd /app/dbt && dbt build --profiles-dir .) &&
+               cp -f /warehouse/rodalies_gold.staging.duckdb /warehouse/rodalies_gold.duckdb.tmp &&
+               mv -f /warehouse/rodalies_gold.duckdb.tmp /warehouse/rodalies_gold.duckdb;
+             done"
+
+  dagster-webserver:
+    build:
+      context: .
+      dockerfile: Dockerfile.app
+    depends_on:
+      - lakehouse-sync
+    environment:
+      USE_REST_CATALOG: "true"
+      ICEBERG_REST_URI: http://iceberg-rest:8181
+      ICEBERG_WAREHOUSE: s3://rodalies-lakehouse/warehouse
+      S3_ENDPOINT: http://s3:9090
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-rodalies-local-key}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-rodalies-local-secret}
+      DUCKDB_PATH: /warehouse/rodalies_gold.duckdb
+    volumes:
+      - warehouse_data:/warehouse
+    ports:
+      - "127.0.0.1:13070:3000"
+    command: ["dagster-webserver", "-h", "0.0.0.0", "-p", "3000", "-m", "rodalies_pulse.orchestration.defs"]
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.app
+    depends_on:
+      - lakehouse-sync
+    environment:
+      USE_REST_CATALOG: "true"
+      ICEBERG_REST_URI: http://iceberg-rest:8181
+      ICEBERG_WAREHOUSE: s3://rodalies-lakehouse/warehouse
+      S3_ENDPOINT: http://s3:9090
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-rodalies-local-key}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-rodalies-local-secret}
+      DUCKDB_PATH: /warehouse/rodalies_gold.duckdb
+    volumes:
+      - warehouse_data:/warehouse
+    ports:
+      - "127.0.0.1:18085:8000"
+    command: ["uvicorn", "rodalies_pulse.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile.app
+    depends_on:
+      - api
+    environment:
+      DUCKDB_PATH: /warehouse/rodalies_gold.duckdb
+      PORTAL_PORT: "3000"
+    volumes:
+      - warehouse_data:/warehouse
+    ports:
+      - "127.0.0.1:13080:3000"
+    command: ["python", "/app/dashboard/serve_portal.py"]
+
+volumes:
+  warehouse_data:

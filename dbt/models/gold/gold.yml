@@ -1,0 +1,186 @@
+version: 2
+
+models:
+  - name: dim_rodalies_lines
+    description: Governed dimension of Catalan Rodalies commuter rail lines (Núcleo 51).
+    columns:
+      - name: line_id
+        description: Canonical line identifier.
+        data_tests:
+          - unique
+          - not_null
+      - name: gtfs_route_id
+        description: Official Renfe GTFS route code (51T*).
+        data_tests:
+          - unique
+          - not_null
+      - name: line_name
+        description: Full Catalan corridor description.
+        data_tests:
+          - not_null
+      - name: route_color_hex
+        description: Official Rodalies brand hex color.
+        data_tests:
+          - not_null
+
+  - name: dim_rodalies_stations
+    description: Governed dimension of ADIF Catalan stations mapped to AEMET weather zones.
+    columns:
+      - name: stop_id
+        description: 5-digit ADIF station code.
+        data_tests:
+          - unique
+          - not_null
+      - name: stop_name
+        description: UTF-8 normalized Catalan station name.
+        data_tests:
+          - not_null
+      - name: weather_station_id
+        description: Mapped AEMET OpenData station ID.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["0076", "0200E", "0252D", "0367"]
+
+  - name: fct_stop_punctuality
+    description: Atomic stop-arrival fact enriched with AEMET corridor meteorology and delay buckets.
+    columns:
+      - name: event_id
+        description: Deterministic event primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: line_id
+        description: Foreign key to dim_rodalies_lines.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_rodalies_lines')
+                field: line_id
+      - name: stop_id
+        description: Foreign key to dim_rodalies_stations.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_rodalies_stations')
+                field: stop_id
+      - name: delay_bucket
+        description: Operational punctuality bucket (<=180s on-time threshold).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["ON_TIME", "MINOR_DELAY", "MAJOR_DELAY", "SEVERE_INCIDENT"]
+      - name: time_band
+        description: Commuter demand time slot.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["MORNING_PEAK", "MIDDAY", "EVENING_PEAK", "OFF_PEAK"]
+
+  - name: fct_line_hourly_punctuality
+    description: Hourly line punctuality %, p50/p95 delay seconds, and incident count by time band.
+    columns:
+      - name: line_hour_key
+        description: Surrogate key (line_id|hour).
+        data_tests:
+          - unique
+          - not_null
+      - name: line_id
+        description: Foreign key to dim_rodalies_lines.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_rodalies_lines')
+                field: line_id
+      - name: punctuality_pct
+        description: Percentage of stop arrivals within 180s of schedule.
+        data_tests:
+          - not_null
+
+  - name: fct_weather_delay_attribution
+    description: Attributable excess delay minutes caused by adverse rain/wind per Rodalies line.
+    columns:
+      - name: line_id
+        description: Canonical line identifier.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_rodalies_lines')
+                field: line_id
+      - name: weather_attributed_delay_minutes
+        description: Estimated excess delay minutes attributable to adverse meteorology.
+        data_tests:
+          - not_null
+      - name: weather_explained_share_pct
+        description: Percentage of total line delay minutes explained by weather conditions.
+        data_tests:
+          - not_null
+
+  - name: fct_incident_detection_sla
+    description: Alert publication & incident detection latency SLA audit table.
+    columns:
+      - name: alert_id
+        description: Unique alert identifier.
+        data_tests:
+          - unique
+          - not_null
+      - name: provider
+        description: Transit alert source provider.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["RENFE_RODALIES", "TMB_ITRANSIT"]
+      - name: severity
+        description: Standardized alert severity level.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["INFO", "WARNING", "SEVERE"]
+
+  - name: mart_realtime_line_status
+    description: Serving mart powering the FastAPI status endpoint and Evidence.dev live board.
+    columns:
+      - name: line_id
+        description: Canonical Rodalies line identifier.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_rodalies_lines')
+                field: line_id
+      - name: operational_status
+        description: Synthesized operational line status.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["OPERATIONAL", "DEGRADED", "DISRUPTED"]
+      - name: punctuality_pct
+        description: Rolling 3-hour punctuality percentage.
+        data_tests:
+          - not_null
+
+unit_tests:
+  - name: unit_test_incident_detection_sla_threshold
+    description: Verifies 5-minute (300s) incident detection SLA boolean logic.
+    model: fct_incident_detection_sla
+    given:
+      - input: ref('stg_silver_line_incidents')
+        rows:
+          - {alert_id: "A1", provider: "RENFE_RODALIES", line_id: "R1", stop_id: "79100", cause: "WEATHER", severity: "SEVERE", description_text: "Storm", active_start_ts: "2026-11-13 10:00:00+00", feed_ts: "2026-11-13 10:02:00+00", detection_latency_seconds: 120.0}
+          - {alert_id: "A2", provider: "RENFE_RODALIES", line_id: "R3", stop_id: "77105", cause: "INFRASTRUCTURE", severity: "WARNING", description_text: "Signal", active_start_ts: "2026-11-13 10:00:00+00", feed_ts: "2026-11-13 10:08:00+00", detection_latency_seconds: 480.0}
+    expect:
+      rows:
+        - {alert_id: "A1", detection_latency_minutes: 2.0, within_5min_detection_sla: true}
+        - {alert_id: "A2", detection_latency_minutes: 8.0, within_5min_detection_sla: false}

@@ -1,0 +1,12 @@
+# Tuned for single-node <= 8 GB RAM deployment (Hetzner CPX31)
+jobmanager.rpc.address: flink-jobmanager
+jobmanager.rpc.port: 6123
+jobmanager.memory.process.size: 768m
+taskmanager.memory.process.size: 1280m
+taskmanager.numberOfTaskSlots: 2
+parallelism.default: 1
+execution.checkpointing.interval: 30s
+execution.checkpointing.mode: EXACTLY_ONCE
+state.backend.type: hashmap
+rest.address: 0.0.0.0
+rest.bind-address: 0.0.0.0

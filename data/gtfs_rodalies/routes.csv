@@ -1,0 +1,10 @@
+gtfs_route_id,route_id,route_long_name,route_color,corridor_type
+51T0001R1,R1,Molins de Rei - Maçanet-Massanes (per Mataró),7DBCEC,coastal
+51T0013R2,R2,Castelldefels - Granollers Centre,26A741,trunk
+51T0003R2N,R2N,Aeroport - Maçanet-Massanes (per Granollers),A2D061,trunk
+51T0007R2S,R2S,Barcelona-Estació de França - Vilanova i la Geltrú,006F32,south_coast
+51T0015R3,R3,L'Hospitalet de Llobregat - Puigcerdà (per Vic),EB4128,single_track
+51T0020R4,R4,Sant Vicenç de Calders - Manresa (per Terrassa),F7A30D,valles
+51T0030R7,R7,Barcelona-Sant Andreu - Cerdanyola Universitat,B67BA8,shuttle
+51T0035R8,R8,Martorell Central - Granollers Centre,88016A,orbital
+51T0050R11,R11,Barcelona-Sants - Portbou (per Girona),0065AD,regional

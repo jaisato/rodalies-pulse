@@ -1,0 +1,8 @@
+rodalies_pulse:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('DUCKDB_PATH', '../warehouse/rodalies_gold.duckdb') }}"
+      schema: gold
+      threads: 4

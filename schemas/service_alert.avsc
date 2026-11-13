@@ -1,0 +1,18 @@
+{
+  "type": "record",
+  "name": "ServiceAlertEvent",
+  "namespace": "cat.rodalies.pulse.raw",
+  "doc": "Validated Renfe Rodalies or TMB service disruption alert",
+  "fields": [
+    {"name": "alert_id", "type": "string"},
+    {"name": "provider", "type": "string"},
+    {"name": "route_id", "type": "string"},
+    {"name": "stop_id", "type": ["null", "string"], "default": null},
+    {"name": "cause", "type": "string"},
+    {"name": "severity", "type": "string"},
+    {"name": "description_text", "type": "string"},
+    {"name": "active_period_start", "type": "string"},
+    {"name": "feed_timestamp", "type": "string"},
+    {"name": "ingested_at", "type": "string"}
+  ]
+}

@@ -1,0 +1,5 @@
+name: rodalies
+type: duckdb
+options:
+  filename: ../../../warehouse/rodalies_gold.duckdb
+  access_mode: read_only

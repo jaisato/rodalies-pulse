@@ -1,0 +1,63 @@
+contract_id: rodalies.service_alerts.v1
+version: "1.0.0"
+owner: mobility-data-platform
+description: >
+  Canonical contract for transit disruption & incident notices from Renfe GTFS-RT alerts.pb
+  (UTF-8 sanitized from CP1252/ISO-8859-1 wire payloads) and TMB iTransit alerts.
+kafka_topic: rodalies.raw.service_alerts
+dlq_topic: rodalies.dlq.events
+avro_schema: schemas/service_alert.avsc
+sla:
+  freshness_max_seconds: 120
+  silver_duplicate_tolerance: 0
+primary_key:
+  - alert_id
+  - feed_timestamp
+fields:
+  - name: alert_id
+    type: string
+    required: true
+    min_length: 4
+  - name: provider
+    type: string
+    required: true
+    allowed_values:
+      - RENFE_RODALIES
+      - TMB_ITRANSIT
+  - name: route_id
+    type: string
+    required: true
+    min_length: 2
+  - name: stop_id
+    type: string
+    required: false
+  - name: cause
+    type: string
+    required: true
+    allowed_values:
+      - WEATHER
+      - TECHNICAL_PROBLEM
+      - INFRASTRUCTURE
+      - STRIKE
+      - ACCIDENT
+      - OTHER_CAUSE
+  - name: severity
+    type: string
+    required: true
+    allowed_values:
+      - INFO
+      - WARNING
+      - SEVERE
+  - name: description_text
+    type: string
+    required: true
+    min_length: 5
+  - name: active_period_start
+    type: timestamp_utc
+    required: true
+  - name: feed_timestamp
+    type: timestamp_utc
+    required: true
+  - name: ingested_at
+    type: timestamp_utc
+    required: true

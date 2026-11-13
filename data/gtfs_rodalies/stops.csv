@@ -1,0 +1,19 @@
+stop_id,stop_name,stop_lat,stop_lon,weather_station_id,comarca
+71801,Barcelona-Sants,41.3791,2.14,0200E,Barcelonès
+78805,Barcelona-Plaça de Catalunya,41.387,2.17,0200E,Barcelonès
+78804,Barcelona-Arc de Triomf,41.3912,2.1806,0200E,Barcelonès
+79009,Barcelona-El Clot-Aragó,41.4086,2.1872,0200E,Barcelonès
+79400,Barcelona-Estació de França,41.384,2.1862,0200E,Barcelonès
+79004,Badalona,41.4469,2.2512,0252D,Barcelonès
+79100,Mataró,41.5338,2.4485,0252D,Maresme
+79106,Arenys de Mar,41.5786,2.5519,0252D,Maresme
+79410,Maçanet-Massanes,41.7717,2.6754,0252D,Selva
+71701,Gavà,41.3033,2.0085,0076,Baix Llobregat
+71705,Sitges,41.2392,1.8096,0076,Garraf
+71708,Vilanova i la Geltrú,41.2217,1.7294,0076,Garraf
+72400,El Prat Aeroport,41.2925,2.0731,0076,Baix Llobregat
+72209,Sabadell Nord,41.5624,2.0961,0367,Vallès Occidental
+72211,Terrassa Estació del Nord,41.5681,2.0169,0367,Vallès Occidental
+77105,Vic,41.9301,2.2484,0367,Osona
+79104,Granollers Centre,41.5994,2.2909,0367,Vallès Oriental
+79300,Girona,41.9793,2.8172,0367,Gironès

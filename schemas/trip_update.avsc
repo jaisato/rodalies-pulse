@@ -1,0 +1,19 @@
+{
+  "type": "record",
+  "name": "TripUpdateEvent",
+  "namespace": "cat.rodalies.pulse.raw",
+  "doc": "Validated Renfe Rodalies GTFS-RT stop arrival/departure update",
+  "fields": [
+    {"name": "event_id", "type": "string"},
+    {"name": "entity_id", "type": "string"},
+    {"name": "trip_id", "type": "string"},
+    {"name": "route_id", "type": "string"},
+    {"name": "stop_id", "type": "string"},
+    {"name": "arrival_delay_seconds", "type": "int"},
+    {"name": "departure_delay_seconds", "type": "int"},
+    {"name": "schedule_relationship", "type": "string", "default": "SCHEDULED"},
+    {"name": "feed_timestamp", "type": "string"},
+    {"name": "ingested_at", "type": "string"},
+    {"name": "source_mode", "type": "string", "default": "replay"}
+  ]
+}

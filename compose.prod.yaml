@@ -1,0 +1,140 @@
+# ==============================================================================
+# Rodalies Pulse — Production Docker Overlay (Hetzner CPX31 + Cloudflare R2 + Tunnel)
+# Usage:
+#   docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod up -d --build
+#
+# Memory envelope across all containers: ~5.85 GB <= 8.00 GB CPX31 RAM
+# ==============================================================================
+
+x-prod-logging: &prod-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "3"
+
+x-prod-hardening: &prod-hardening
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  logging: *prod-logging
+
+services:
+  kafka:
+    <<: *prod-hardening
+    mem_limit: 768m
+    volumes:
+      - kafka_prod_data:/tmp/kraft-combined-logs
+
+  schema-registry:
+    <<: *prod-hardening
+    mem_limit: 512m
+
+  # Disable local S3 mock in production; Iceberg & Flink write directly to Cloudflare R2
+  s3:
+    profiles: ["local-only"]
+
+  iceberg-rest:
+    <<: *prod-hardening
+    mem_limit: 384m
+    environment:
+      AWS_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?R2_ACCESS_KEY_ID is required in .env.prod}
+      AWS_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?R2_SECRET_ACCESS_KEY is required in .env.prod}
+      AWS_REGION: auto
+      CATALOG_WAREHOUSE: s3://${S3_BUCKET:-rodalies-pulse-lakehouse}/warehouse
+      CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
+      CATALOG_S3_ENDPOINT: https://${CLOUDFLARE_ACCOUNT_ID:?CLOUDFLARE_ACCOUNT_ID is required}.r2.cloudflarestorage.com
+      CATALOG_S3_PATH__STYLE__ACCESS: "true"
+    volumes:
+      - iceberg_catalog_meta:/tmp
+
+  flink-jobmanager:
+    <<: *prod-hardening
+    mem_limit: 896m
+    environment:
+      AWS_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?R2_ACCESS_KEY_ID is required}
+      AWS_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?R2_SECRET_ACCESS_KEY is required}
+      AWS_REGION: auto
+
+  flink-taskmanager:
+    <<: *prod-hardening
+    mem_limit: 1408m
+    environment:
+      AWS_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?R2_ACCESS_KEY_ID is required}
+      AWS_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?R2_SECRET_ACCESS_KEY is required}
+      AWS_REGION: auto
+
+  producer-go:
+    <<: *prod-hardening
+    mem_limit: 192m
+    environment:
+      INGESTION_MODE: ${INGESTION_MODE:-live}
+      POLL_INTERVAL_SECONDS: ${POLL_INTERVAL_SECONDS:-30}
+      NUCLEO_FILTER: "51"
+      AEMET_API_KEY: ${AEMET_API_KEY:-}
+      TMB_APP_ID: ${TMB_APP_ID:-}
+      TMB_APP_KEY: ${TMB_APP_KEY:-}
+
+  lakehouse-sync:
+    <<: *prod-hardening
+    mem_limit: 768m
+    depends_on:
+      kafka:
+        condition: service_healthy
+      iceberg-rest:
+        condition: service_healthy
+    environment:
+      USE_REST_CATALOG: "true"
+      ICEBERG_REST_URI: http://iceberg-rest:8181
+      ICEBERG_WAREHOUSE: s3://${S3_BUCKET:-rodalies-pulse-lakehouse}/warehouse
+      S3_ENDPOINT: https://${CLOUDFLARE_ACCOUNT_ID:?CLOUDFLARE_ACCOUNT_ID is required}.r2.cloudflarestorage.com
+      S3_REGION: auto
+      AWS_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?R2_ACCESS_KEY_ID is required}
+      AWS_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?R2_SECRET_ACCESS_KEY is required}
+
+  dagster-webserver:
+    <<: *prod-hardening
+    mem_limit: 512m
+    environment:
+      USE_REST_CATALOG: "true"
+      ICEBERG_REST_URI: http://iceberg-rest:8181
+      ICEBERG_WAREHOUSE: s3://${S3_BUCKET:-rodalies-pulse-lakehouse}/warehouse
+      S3_ENDPOINT: https://${CLOUDFLARE_ACCOUNT_ID:?CLOUDFLARE_ACCOUNT_ID is required}.r2.cloudflarestorage.com
+      S3_REGION: auto
+      AWS_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?R2_ACCESS_KEY_ID is required}
+      AWS_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?R2_SECRET_ACCESS_KEY is required}
+
+  api:
+    <<: *prod-hardening
+    mem_limit: 320m
+    environment:
+      INGESTION_MODE: ${INGESTION_MODE:-live}
+      USE_REST_CATALOG: "true"
+      ICEBERG_REST_URI: http://iceberg-rest:8181
+      ICEBERG_WAREHOUSE: s3://${S3_BUCKET:-rodalies-pulse-lakehouse}/warehouse
+      S3_ENDPOINT: https://${CLOUDFLARE_ACCOUNT_ID:?CLOUDFLARE_ACCOUNT_ID is required}.r2.cloudflarestorage.com
+      S3_REGION: auto
+      AWS_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?R2_ACCESS_KEY_ID is required}
+      AWS_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?R2_SECRET_ACCESS_KEY is required}
+
+  dashboard:
+    <<: *prod-hardening
+    mem_limit: 192m
+
+  # Outbound-only Cloudflare Zero Trust Tunnel (zero public inbound ports on Hetzner firewall)
+  cloudflared:
+    image: cloudflare/cloudflared:2025.2.0
+    <<: *prod-hardening
+    mem_limit: 128m
+    depends_on:
+      - dashboard
+      - api
+    command:
+      - tunnel
+      - --no-autoupdate
+      - run
+      - --token
+      - ${CLOUDFLARE_TUNNEL_TOKEN:?CLOUDFLARE_TUNNEL_TOKEN is required}
+
+volumes:
+  kafka_prod_data:
+  iceberg_catalog_meta:

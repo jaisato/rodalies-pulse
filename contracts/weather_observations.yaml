@@ -1,0 +1,51 @@
+contract_id: rodalies.weather_observations.v1
+version: "1.0.0"
+owner: mobility-data-platform
+description: >
+  Canonical contract for AEMET OpenData meteorological observations mapped to Catalan rail corridors.
+kafka_topic: rodalies.raw.weather
+dlq_topic: rodalies.dlq.events
+avro_schema: schemas/weather_observation.avsc
+sla:
+  freshness_max_seconds: 3600
+  silver_duplicate_tolerance: 0
+primary_key:
+  - station_id
+  - observed_at
+fields:
+  - name: observation_id
+    type: string
+    required: true
+    min_length: 6
+  - name: station_id
+    type: string
+    required: true
+    allowed_values:
+      - "0076"
+      - "0200E"
+      - "0252D"
+      - "0367"
+  - name: station_name
+    type: string
+    required: true
+  - name: precip_mm
+    type: float
+    required: true
+    min: 0.0
+    max: 300.0
+  - name: wind_gust_kmh
+    type: float
+    required: true
+    min: 0.0
+    max: 250.0
+  - name: temp_c
+    type: float
+    required: true
+    min: -30.0
+    max: 55.0
+  - name: observed_at
+    type: timestamp_utc
+    required: true
+  - name: ingested_at
+    type: timestamp_utc
+    required: true

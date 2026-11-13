@@ -1,0 +1,67 @@
+contract_id: rodalies.trip_updates.v1
+version: "1.0.0"
+owner: mobility-data-platform
+description: >
+  Canonical contract for Renfe Rodalies de Catalunya (Núcleo 51) real-time stop arrival/departure
+  predictions extracted from GTFS-RT trip_updates.pb (CC BY 4.0).
+kafka_topic: rodalies.raw.trip_updates
+dlq_topic: rodalies.dlq.events
+avro_schema: schemas/trip_update.avsc
+sla:
+  freshness_max_seconds: 120
+  p95_ingest_to_silver_max_seconds: 60
+  silver_duplicate_tolerance: 0
+primary_key:
+  - trip_id
+  - stop_id
+  - feed_timestamp
+fields:
+  - name: event_id
+    type: string
+    required: true
+    min_length: 8
+  - name: entity_id
+    type: string
+    required: true
+  - name: trip_id
+    type: string
+    required: true
+    pattern: "^51[A-Z0-9]{4,20}$"
+  - name: route_id
+    type: string
+    required: true
+    pattern: "^R(G1|L[1-4]|T[12]|1[1-7]|[1-8](N|S)?)$"
+  - name: stop_id
+    type: string
+    required: true
+    pattern: "^[0-9]{5}$"
+  - name: arrival_delay_seconds
+    type: integer
+    required: true
+    min: -900
+    max: 21600
+  - name: departure_delay_seconds
+    type: integer
+    required: true
+    min: -900
+    max: 21600
+  - name: schedule_relationship
+    type: string
+    required: true
+    allowed_values:
+      - SCHEDULED
+      - SKIPPED
+      - NO_DATA
+      - CANCELED
+  - name: feed_timestamp
+    type: timestamp_utc
+    required: true
+  - name: ingested_at
+    type: timestamp_utc
+    required: true
+  - name: source_mode
+    type: string
+    required: true
+    allowed_values:
+      - live
+      - replay

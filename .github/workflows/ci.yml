@@ -1,0 +1,84 @@
+name: CI — Rodalies Pulse
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  python-lakehouse-and-dbt:
+    name: Python Lakehouse, dbt Gold & SLA Eval
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Sync dependencies
+        run: uv sync --group dev
+
+      - name: Lint & Format (Ruff)
+        run: |
+          uv run ruff check src tests scripts dashboard/serve_portal.py
+          uv run ruff format --check src tests scripts dashboard/serve_portal.py
+
+      - name: Static Type Check (Mypy)
+        run: uv run mypy src
+
+      - name: Cloud FinOps Budget & Docker Prod Compose Gate
+        run: |
+          uv run python scripts/check_budget.py
+          bash scripts/deploy_prod.sh --validate
+
+      - name: Unit & Integration Tests (PyIceberg Time-Travel, Contracts, Dagster, FastAPI)
+        run: uv run pytest --cov=rodalies_pulse --cov-report=term-missing
+
+      - name: dbt Gold Build & >25 Schema/Data Tests
+        run: |
+          uv run python -m rodalies_pulse.lakehouse.processor --bootstrap-warehouse
+          cd dbt && uv run dbt build --profiles-dir .
+
+      - name: End-to-End SLA & Business Benchmark (make eval)
+        run: uv run python -m rodalies_pulse.eval_runner
+
+  go-producers:
+    name: Go GTFS-RT Producers & Data Contracts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go 1.24
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: ingestion-go/go.sum
+
+      - name: Go Vet & Race Tests
+        working-directory: ingestion-go
+        run: |
+          go vet ./...
+          go test -v -race ./...
+
+  terraform-validate:
+    name: Terraform Hetzner + Cloudflare R2 Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.0"
+
+      - name: Terraform fmt & validate (No Apply)
+        working-directory: infra/terraform
+        run: |
+          terraform fmt -check
+          terraform init -backend=false -input=false
+          terraform validate

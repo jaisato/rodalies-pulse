@@ -1,0 +1,22 @@
+name: "rodalies_pulse_dbt"
+version: "0.1.0"
+config-version: 2
+
+profile: "rodalies_pulse"
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+models:
+  rodalies_pulse_dbt:
+    staging:
+      +materialized: view
+    gold:
+      +materialized: table

@@ -1,0 +1,46 @@
+name: Deploy Production — Hetzner Docker Stack
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        required: true
+        default: "production"
+        type: choice
+        options:
+          - production
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-hetzner-docker:
+    name: Deploy Docker Compose Stack to Hetzner CPX31
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate Production Compose & FinOps Budget Gate
+        run: |
+          python3 scripts/check_budget.py
+          chmod +x scripts/deploy_prod.sh
+          ./scripts/deploy_prod.sh --validate
+
+      - name: Configure SSH Key for Hetzner Node
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.HETZNER_SSH_PRIVATE_KEY }}
+          DEPLOY_HOST: ${{ secrets.HETZNER_DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "${SSH_PRIVATE_KEY}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          eval "$(ssh-agent -s)"
+          ssh-add ~/.ssh/id_ed25519
+
+      - name: Execute Rolling Docker Compose Deployment & Smoke Check
+        env:
+          DEPLOY_HOST: ${{ secrets.HETZNER_DEPLOY_HOST }}
+        run: ./scripts/deploy_prod.sh

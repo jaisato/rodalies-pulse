@@ -1,0 +1,16 @@
+{
+  "type": "record",
+  "name": "WeatherObservationEvent",
+  "namespace": "cat.rodalies.pulse.raw",
+  "doc": "Validated AEMET meteorological observation for Catalan rail corridors",
+  "fields": [
+    {"name": "observation_id", "type": "string"},
+    {"name": "station_id", "type": "string"},
+    {"name": "station_name", "type": "string"},
+    {"name": "precip_mm", "type": "double"},
+    {"name": "wind_gust_kmh", "type": "double"},
+    {"name": "temp_c", "type": "double"},
+    {"name": "observed_at", "type": "string"},
+    {"name": "ingested_at", "type": "string"}
+  ]
+}

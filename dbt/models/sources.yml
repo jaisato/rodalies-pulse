@@ -1,0 +1,21 @@
+version: 2
+
+sources:
+  - name: raw_silver
+    description: >
+      Apache Iceberg v2 Silver & GTFS static tables synchronized into DuckDB raw_silver schema
+      for sub-second Gold materialization.
+    schema: raw_silver
+    tables:
+      - name: stop_arrivals
+        description: Deduplicated, UTF-8 normalized Rodalies stop-level GTFS-RT arrival updates.
+      - name: line_incidents
+        description: Active and historical service alerts from Renfe GTFS-RT and TMB iTransit.
+      - name: weather_hourly
+        description: Hourly AEMET meteorological observations across Catalan rail corridors.
+      - name: gtfs_routes
+        description: Static Renfe Rodalies de Catalunya route catalog.
+      - name: gtfs_stops
+        description: Static ADIF Catalan rail station catalog (UTF-8 transcoded from CP1252).
+      - name: dlq_events
+        description: Quarantined out-of-contract records from Bronze DLQ.

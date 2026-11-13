@@ -1,0 +1,70 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "rodalies-pulse"
+version = "0.1.0"
+description = "Real-time & batch open lakehouse (Kafka KRaft, Flink, Apache Iceberg, Dagster, dbt-duckdb) for Catalan Rodalies mobility and AEMET meteorology"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+authors = [
+  { name = "Jaime Sato" }
+]
+dependencies = [
+  "confluent-kafka>=2.6.0",
+  "dagster>=1.9.0",
+  "dagster-dbt>=0.25.0",
+  "dagster-webserver>=1.9.0",
+  "dbt-core>=1.8.0",
+  "dbt-duckdb>=1.8.0",
+  "duckdb>=1.1.0",
+  "fastavro>=1.9.7",
+  "fastapi>=0.115.0",
+  "httpx>=0.27.0",
+  "opentelemetry-api>=1.28.0",
+  "opentelemetry-instrumentation-fastapi>=0.49b0",
+  "opentelemetry-sdk>=1.28.0",
+  "prometheus-client>=0.21.0",
+  "pyarrow>=17.0.0",
+  "pydantic>=2.9.0",
+  "pydantic-settings>=2.6.0",
+  "pyiceberg[s3fs,sql-sqlite]>=0.8.0",
+  "pyyaml>=6.0.2",
+  "uvicorn[standard]>=0.32.0",
+]
+
+[dependency-groups]
+dev = [
+  "mypy>=1.13.0",
+  "pytest>=8.3.0",
+  "pytest-cov>=6.0.0",
+  "ruff>=0.8.0",
+  "types-PyYAML>=6.0.12",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/rodalies_pulse"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+addopts = "-q --strict-markers"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "N", "SIM", "RUF"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+ignore_missing_imports = true
+mypy_path = "src"
