@@ -134,3 +134,7 @@ Renfe GTFS-RT (`trip_updates.pb` and `alerts.pb`, CC BY 4.0) works **live with z
 - **Renfe Operadora Open Data** (`gtfsrt.renfe.com/trip_updates.pb`, `alerts.pb`, static `fomento/es` GTFS) — **CC BY 4.0**. Undocumented `flota.json` endpoints are explicitly excluded.
 - **AEMET OpenData API** — Public meteorological observations across Catalonia (`Barcelona-Aeroport 0076`, `Barcelona-Fabra 0200E`, `Mataró/Cabrils 0252D`, `Vic/Manlleu 0367`).
 - **TMB Open Data (`iTransit`)** — Barcelona metropolitan transit alerts.
+
+## License
+
+Code: [MIT](LICENSE). The data sources keep their own licenses and terms (see [Data sources & compliance](#data-sources--compliance)).
