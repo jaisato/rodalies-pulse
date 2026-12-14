@@ -3,7 +3,7 @@
 UV ?= $(shell command -v uv 2>/dev/null || echo $(HOME)/.local/bin/uv)
 PYTHON := $(UV) run python
 DBT := $(UV) run dbt
-GO_IMAGE := golang:1.24-alpine
+GO_IMAGE := golang:1.25-alpine
 TF_IMAGE := hashicorp/terraform:1.10
 
 help:

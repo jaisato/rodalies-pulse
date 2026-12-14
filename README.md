@@ -21,7 +21,7 @@ flowchart LR
     end
 
     subgraph Bus["Contracted Event Bus"]
-        Go["Go 1.24 Producers"]
+        Go["Go 1.25 Producers"]
         SR["Schema Registry"]
         K["Kafka 4.4 (KRaft)"]
         DLQ["Kafka DLQ"]
