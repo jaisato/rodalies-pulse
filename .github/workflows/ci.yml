@@ -53,18 +53,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
-      - name: Set up Go 1.24
+      - name: Set up Go from the ingestion module
         uses: actions/setup-go@v5
         with:
-          go-version: "1.24"
+          go-version-file: ingestion-go/go.mod
           cache-dependency-path: ingestion-go/go.sum
 
       - name: Go Vet & Race Tests
         working-directory: ingestion-go
         run: |
-          go vet ./...
-          go test -v -race ./...
+          GOTOOLCHAIN=local go vet ./...
+          GOTOOLCHAIN=local go test -v -race ./...
+
+      - name: Build Go producer image when its inputs change
+        if: github.event_name == 'pull_request'
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- ingestion-go contracts schemas data/replay .github/workflows/ci.yml; then
+            echo 'No producer image inputs changed.'
+          else
+            docker build --file ingestion-go/Dockerfile --tag rodalies-producer:ci .
+          fi
 
   terraform-validate:
     name: Terraform Hetzner + Cloudflare R2 Validation
