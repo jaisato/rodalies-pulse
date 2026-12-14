@@ -37,7 +37,7 @@ flowchart TD
     end
 
     subgraph Ingestion["Streaming Ingestion & Governance"]
-        GoProd["Go 1.24 Producers (Wire Sanitizer + Contract Validator)"]
+        GoProd["Go 1.25 Producers (Wire Sanitizer + Contract Validator)"]
         SR["Schema Registry (Avro Contracts)"]
         Kafka["Apache Kafka 4.x (KRaft Mode)"]
         DLQ["Kafka DLQ Topic (rodalies.dlq.events)"]
